@@ -531,7 +531,7 @@ spec ฟังก์ชันนอล: customer code ขึ้นต้น **`O
 
 ⚠️ **ZARI003 `81b259f` กับ ZARE002 `1ea5a33` ต้องขนพร้อมกัน**
 
-ค้างทดสอบบน tenant: Reject ใบ `0000001322` → SFDC เป็น Rejected ครบ 299 item · SAP เป็น R · ใบเล็ก Reject เหมือนเดิม
+✅ ทดสอบบน tenant ผ่าน (2026-11-30): Reject ใบ `0000001322` (299 item) สำเร็จ
 
 ### ⚠️ ก่อน handover (ต้องทำ)
 
