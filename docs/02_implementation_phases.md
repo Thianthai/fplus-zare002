@@ -375,7 +375,7 @@ spec ฟังก์ชันนอล: customer code ขึ้นต้น **`O
 | Object | Status |
 |---|---|
 | ZARI003 `ZCL_ZARI003_SFDC_RESULT` (sObject Collections · `gc_max_records = 200`) + 11 test | ✅ `3fe7013` (repo zari003) |
-| `ZBP_R_ZARE002` → `rejectItem` step 6–10 + ABAP Doc · message 004 | ✅ `b9cbfb1` |
+| `ZBP_R_ZARE002` → `rejectItem` step 6–10 + ABAP Doc · message 004 | ✅ `b9cbfb1` · ขั้น 6 + 004 ถูกลบใน 8O `1ea5a33` |
 
 ⚠️ **ZARI003 `3fe7013` กับ ZARE002 `b9cbfb1` ต้องขนพร้อมกัน** — ZARI003 ตัวใหม่รับ 200 record แต่ ZARE002 ตัวเก่าส่งทุกใบรวมกันใน call เดียว (ไม่ all-or-nothing ต่อใบ)
 
@@ -502,6 +502,36 @@ spec ฟังก์ชันนอล: customer code ขึ้นต้น **`O
   - ถ้าไม่มีงานเกิดขึ้น ให้ย้ายการลงทะเบียน bgPF ไปจุดอื่นใน object เดิม
 - ปุ่ม Refresh กดได้โดยไม่ต้องติ๊กแถว
 - ทดสอบ: clear มือครบทุก item → Refresh → Go → ได้เลข clearing, ข้อความแบบ BOT, status Cleared และช่อง Salesforce อัปเดต · ใบที่ clear ไม่ครบต้องยังเป็น Submitted
+
+## Phase 8O — Reject ใบเกิน 200 item หั่นส่ง SFDC (2026-11-30)
+
+ที่มา: ใบ `0000001322` มี 299 item กด Reject แล้วได้ message 004
+- ปรับ `selectionLimit` ใน manifest เป็น 500 แล้ว ฝั่ง Fiori เลือกได้ครบ แต่ข้อจำกัด 200 ของ backend ยังอยู่
+- ข้อจำกัดนี้มาจาก sObject Collections ที่รับได้ไม่เกิน 200 record ต่อ call (8J)
+- ผู้ใช้เลือก **ทาง A**: หั่นส่งทีละ 200 แบบเดียวกับ path Completed
+
+พฤติกรรมใหม่:
+- ส่งทีละ 200 record ชุดถัดไปยิงเฉพาะเมื่อชุดก่อนผ่าน
+- ชุดไหนล้ม ทั้งใบถือว่าไม่ผ่าน ใช้ logic error / warning เดิม และใบไม่ถูก stamp R
+- ชุดที่ SFDC รับไปแล้วไม่ถูกย้อนกลับ ใบใหญ่จึงอาจถูก Reject ใน SFDC แค่บางส่วน (ผู้ใช้รับได้)
+  - user กด Reject ซ้ำได้ ระบบส่งทั้งใบใหม่ด้วยค่าเดิมไม่มีผลเสีย
+- `error_index` บวก offset ของชุด เพื่อให้ message ชี้ item ถูกตัว
+
+**เจอ bug เดิมใน ZARI003 ระหว่างทำ:** `send_payment_result` (path Completed) เช็ค record สุดท้ายด้วย `sy-tabix` หลัง `APPEND`
+- `APPEND` เปลี่ยน `sy-tabix` เป็นลำดับใน `lt_batch`
+- ใบ ≤ 200 item ทำงานถูกโดยบังเอิญ
+- ใบเกิน 200 item ไม่ส่งชุดสุดท้ายเลยแต่รายงาน S
+- แก้โดยเก็บ `sy-tabix` ไว้ก่อน `APPEND`
+
+| Object | การเปลี่ยน | Status |
+|---|---|---|
+| `ZBP_R_ZARE002` | `rejectItem` ลบขั้น 6 (เช็ค > 200) · ขั้น 7 หั่นส่งทีละ `gc_max_records` · ABAP Doc | ✅ `1ea5a33` |
+| message `ZARE002` 004 | ลบ | ✅ `1ea5a33` |
+| ZARI003 `ZCL_ZARI003_SFDC_RESULT` | แก้ bug `sy-tabix` ใน `send_payment_result` · ABAP Doc เรื่องหั่นหลาย call | ✅ `81b259f` (repo zari003) |
+
+⚠️ **ZARI003 `81b259f` กับ ZARE002 `1ea5a33` ต้องขนพร้อมกัน**
+
+ค้างทดสอบบน tenant: Reject ใบ `0000001322` → SFDC เป็น Rejected ครบ 299 item · SAP เป็น R · ใบเล็ก Reject เหมือนเดิม
 
 ### ⚠️ ก่อน handover (ต้องทำ)
 

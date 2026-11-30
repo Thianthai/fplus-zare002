@@ -24,7 +24,7 @@ baseline ที่ tenant serialize มาแล้ว (commit `7936197`) — ob
 | Object | Type | ไฟล์ | Phase | Status |
 |--------|------|------|-------|--------|
 | `ZTAR_E002_ITEM_D` | Draft table ของ `ZR_ZARE002` — สร้างด้วย quick-fix จาก BDEF · include `SYCH_BDL_DRAFT_ADMIN_INC` เป็น `%ADMIN` ครบ | `src/ztar_e002_item_d.tabl.xml` | 4 | ✅ |
-| `ZARE002` | Message class — `001` reject reason missing (per item) · `002` already rejected · `003` rejected OK · `004` payment > 200 items (8J) · `005` SFDC success=false · `006` SFDC unreachable · `001–099` Reject · `100+` Submit · 8M `116` Ref. Key 3 not updated (เตือน ต่อท้าย `submit_message`) · 8N `009` Refresh started (กด Go อีกครั้ง) | `src/zare002.msag.xml` | 7 / 8A / 8M / 8N | ✅ 001–009 · 101–116 (116 `d1ce8a9` · 009 `eda9c40`) |
+| `ZARE002` | Message class — `001` reject reason missing (per item) · `002` already rejected · `003` rejected OK · ~~`004` payment > 200 items (8J)~~ ลบแล้ว `1ea5a33` · `005` SFDC success=false · `006` SFDC unreachable · `001–099` Reject · `100+` Submit · 8M `116` Ref. Key 3 not updated (เตือน ต่อท้าย `submit_message`) · 8N `009` Refresh started (กด Go อีกครั้ง) | `src/zare002.msag.xml` | 7 / 8A / 8M / 8N | ✅ 001–003 · 005–009 · 101–116 (116 `d1ce8a9` · 009 `eda9c40` · ลบ 004 `1ea5a33`) |
 
 **ไม่สร้าง data element / domain ใหม่** — reuse `ZE_REQUEST_STATUS` (package `ZARI002`)
 
