@@ -29,12 +29,6 @@
     <T100>
      <SPRSL>E</SPRSL>
      <ARBGB>ZARE002</ARBGB>
-     <MSGNR>004</MSGNR>
-     <TEXT>Payment &amp;1 has &amp;2 items, more than the 200 allowed per Reject</TEXT>
-    </T100>
-    <T100>
-     <SPRSL>E</SPRSL>
-     <ARBGB>ZARE002</ARBGB>
      <MSGNR>005</MSGNR>
      <TEXT>Salesforce rejected the update: &amp;1 &amp;2</TEXT>
     </T100>

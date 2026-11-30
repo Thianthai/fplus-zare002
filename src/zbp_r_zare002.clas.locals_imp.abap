@@ -78,9 +78,9 @@ CLASS lhc_Item DEFINITION INHERITING FROM cl_abap_behavior_handler.
     "! ปุ่ม Reject
     "! 1) validate payment ต้องมี RejectReason อย่างน้อย 1 item
     "!    ใบไหนไม่ผ่าน = ทั้งชุดไม่ผ่าน และไม่ call SFDC เพราะ change set ฝั่ง SAP ถูก rollback ทั้งหมด
-    "!    ใบที่มี item เกินที่ SFDC รับได้ต่อ call ก็ไม่ผ่านทั้งชุดเช่นกัน
     "! 2) PATCH item ไป SFDC ทีละใบ ผ่าน sObject Collections แบบ allOrNone
-    "!    1 ใบ = 1 call ข้อมูลของใบเดียวจึงเปลี่ยนทั้งใบหรือไม่เปลี่ยนเลย
+    "!    ใบที่มี item เกินที่ SFDC รับได้ต่อ call จะถูกหั่นเป็นหลาย call
+    "!    call ไหนไม่ผ่านถือว่าทั้งใบไม่ผ่าน call ก่อนหน้าที่ SFDC รับไปแล้วไม่ถูกย้อนกลับ
     "! 3) SFDC รับแล้วเท่านั้นถึงจะ write ลง buffer เพื่อให้ saver stamp status = R
     "!    ใบที่ SFDC ไม่รับ จะไม่มีอะไรถูก write ลง DB เพื่อให้ user กด Reject ซ้ำได้เสมอ (re-send)
     "!    SFDC ไม่รับทุกใบ -> error และ failed ทุกแถวที่เลือก
@@ -330,39 +330,10 @@ CLASS lhc_Item IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    " 6. เช็คจำนวน item ของทุกใบก่อนส่ง SFDC ใบแรก
-    " sObject Collections รับได้ไม่เกิน gc_max_records record ต่อ call และ 1 ใบต้องจบใน call เดียว
-    " ใบไหนเกินให้ปฏิเสธทั้งชุดแบบเดียวกับ validate
-    " ต้องเช็คให้ครบก่อนเริ่มส่ง เพราะ failed ทำให้ change set rollback ทั้งชุด รวมใบที่ส่ง SFDC ไปแล้ว
-    LOOP AT lt_payment INTO ls_payment.
-      DATA(lv_item_count) = REDUCE i( INIT lv_n = 0
-                                      FOR ls_count IN lt_all_item
-                                      WHERE ( PaymentUuid = ls_payment-payment_uuid )
-                                      NEXT lv_n = lv_n + 1 ).
-
-      IF lv_item_count > zcl_zari003_sfdc_result=>gc_max_records.
-        lv_any_failed = abap_true.
-
-        READ TABLE lt_selected INTO ls_selected WITH KEY PaymentUuid = ls_payment-payment_uuid.
-
-        APPEND VALUE #( %tky = ls_selected-%tky
-                        %msg = new_message( id       = gc_msgid
-                                            number   = '004'
-                                            severity = if_abap_behv_message=>severity-error
-                                            v1       = ls_payment-payment_document_no
-                                            v2       = |{ lv_item_count }| ) ) TO reported-item.
-      ENDIF.
-    ENDLOOP.
-
-    IF lv_any_failed = abap_true.
-      failed-item = VALUE #( FOR ls_fail IN lt_selected
-                             ( %tky               = ls_fail-%tky
-                               %action-rejectItem = if_abap_behv=>mk-on
-                               %fail-cause        = if_abap_behv=>cause-unspecific ) ).
-      RETURN.
-    ENDIF.
-
     " 7. ยิง SFDC ทีละใบ ก่อน write ลง DB
+    " ใบที่มี item เกิน gc_max_records หั่นส่งทีละชุด ชุดถัดไปยิงเฉพาะเมื่อชุดก่อนผ่าน
+    " ชุดไหนไม่ผ่านถือว่าทั้งใบไม่ผ่าน และใบนั้นจะไม่ถูก stamp R
+    " ชุดที่ SFDC รับไปแล้วไม่ถูกย้อนกลับ user กด Reject ซ้ำได้ ระบบส่งทั้งใบใหม่ด้วยค่าเดิมไม่มีผลเสีย
     " ลำดับใน lt_record = ลำดับใน lt_record_item เพื่อ map error_index กลับคืนแถวเดิมของใบนั้น
     " ตัวประกอบ payload และตัวยิง SFDC เป็นของ ZARI003 ZARE002 แค่เตรียม record และแปลผลเป็น message
     " batch id ที่ส่ง SFDC ใช้ reject_batch_id ของรอบนี้ เลขเดียวกับที่จะแจ้ง SBPA
@@ -382,12 +353,16 @@ CLASS lhc_Item IMPLEMENTATION.
     DATA lt_record_item LIKE lt_all_item.
     DATA lt_sfdc_failed TYPE STANDARD TABLE OF ty_sfdc_failed WITH EMPTY KEY.
     DATA lt_sent        TYPE tt_payment.
+    DATA lt_sfdc_batch  TYPE zcl_zari003_sfdc_result=>tt_record.
+    DATA ls_send        TYPE zcl_zari003_sfdc_result=>ty_result.
+    DATA lv_sent_count  TYPE i.
 
     DATA(lv_response_date)   = zcl_zari003_sfdc_result=>build_response_date( ).
     DATA(lv_reject_batch_id) = build_reject_batch_id( ).
+    DATA(lo_sfdc)            = NEW zcl_zari003_sfdc_result( ).
 
     LOOP AT lt_payment INTO ls_payment.
-      CLEAR: lt_record, lt_record_item.
+      CLEAR: lt_record, lt_record_item, lt_sfdc_batch, ls_send, lv_sent_count.
 
       LOOP AT lt_all_item INTO ls_item WHERE PaymentUuid = ls_payment-payment_uuid.
         APPEND VALUE #( item_sf_id    = ls_item-SalesforceItemId
@@ -399,7 +374,30 @@ CLASS lhc_Item IMPLEMENTATION.
         APPEND ls_item TO lt_record_item.
       ENDLOOP.
 
-      DATA(ls_send) = NEW zcl_zari003_sfdc_result( )->send( lt_record ).
+      LOOP AT lt_record INTO DATA(ls_sfdc_record).
+        APPEND ls_sfdc_record TO lt_sfdc_batch.
+
+        " ยิงเมื่อครบชุด หรือเมื่อถึง record สุดท้ายของใบ
+        " นับจาก lv_sent_count ไม่ใช้ sy-tabix เพราะ APPEND เปลี่ยนค่า sy-tabix
+        IF lines( lt_sfdc_batch ) < zcl_zari003_sfdc_result=>gc_max_records
+           AND lv_sent_count + lines( lt_sfdc_batch ) < lines( lt_record ).
+          CONTINUE.
+        ENDIF.
+
+        ls_send = lo_sfdc->send( lt_sfdc_batch ).
+
+        IF ls_send-success = abap_false.
+          " error_index นับภายในชุด
+          " บวกจำนวน record ของชุดก่อนหน้า เพื่อให้ชี้ item ของใบได้ถูกตัว
+          IF ls_send-error_index > 0.
+            ls_send-error_index = ls_send-error_index + lv_sent_count.
+          ENDIF.
+          EXIT.
+        ENDIF.
+
+        lv_sent_count = lv_sent_count + lines( lt_sfdc_batch ).
+        CLEAR lt_sfdc_batch.
+      ENDLOOP.
 
       IF ls_send-success = abap_true.
         APPEND ls_payment TO lt_sent.
@@ -466,10 +464,10 @@ CLASS lhc_Item IMPLEMENTATION.
     " MODIFY ด้านล่างเขียน RejectReason ด้วยค่าเดิมโดยตั้งใจ — บังคับให้ save phase เกิดขึ้นแน่นอน
     " ถ้าไม่ทำ framework อาจข้าม save เพราะ item ไม่มีอะไรเปลี่ยน แล้ว saver จะไม่ถูกเรียก (ห้ามลบออก)
     LOOP AT lt_sent INTO ls_payment.
-      lv_item_count = REDUCE i( INIT lv_n = 0
-                                FOR ls_count IN lt_all_item
-                                WHERE ( PaymentUuid = ls_payment-payment_uuid )
-                                NEXT lv_n = lv_n + 1 ).
+      DATA(lv_item_count) = REDUCE i( INIT lv_n = 0
+                                      FOR ls_count IN lt_all_item
+                                      WHERE ( PaymentUuid = ls_payment-payment_uuid )
+                                      NEXT lv_n = lv_n + 1 ).
 
       MESSAGE ID gc_msgid TYPE 'S' NUMBER '003'
         WITH ls_payment-payment_document_no lv_item_count
