@@ -54,7 +54,7 @@ GET /sap/bc/http/sap/ZARE002_SUBMIT
 |---|---|---|
 | `Payments` | array of string | `PaymentUuid` ของใบที่ผู้ใช้เลือก รับทั้งแบบ 36 ตัวมีขีดและ 32 ตัวไม่มีขีด ตัวพิมพ์เล็ก/ใหญ่ก็ได้ |
 
-- สูงสุด **60 ใบ** ต่อ 1 request (เกินได้ 400)
+- สูงสุด **300 ใบ** ต่อ 1 request (เกินได้ 400) — เดิม 60 ใบ ขยายใน Phase 8P (OQ-50)
 - `PaymentUuid` ซ้ำในคำขอเดียว ระบบตัดให้เหลือครั้งเดียว
 - ค่าที่ส่งมาคือ `PaymentUuid` ของ entity ไม่ใช่ `PaymentDocumentNo`
 
@@ -120,7 +120,7 @@ GET /sap/bc/http/sap/ZARE002_SUBMIT
 { "Status": "E", "Message": "Payments is empty", "Success": 0, "Error": 0, "Results": [] }
 ```
 
-เกิดเมื่อ body ไม่ใช่ JSON ที่อ่านได้ · `Payments` ว่าง · `PaymentUuid` ผิดรูปแบบ · เกิน 60 ใบ
+เกิดเมื่อ body ไม่ใช่ JSON ที่อ่านได้ · `Payments` ว่าง · `PaymentUuid` ผิดรูปแบบ · เกิน 300 ใบ
 ในกรณีนี้ **ไม่มีใบไหนถูกประมวลผลเลย**
 
 ### Response 405
@@ -133,7 +133,8 @@ method อื่นนอกจาก `GET` / `POST`
 
 1. **ต่อใบ 1 transaction** — ใบที่ไม่ผ่านไม่กระทบใบอื่น ถ้า body ถูกต้องจะได้ `200` เสมอ
    แม้ทุกใบจะเป็น `E` (ไม่ใช่ error ของ HTTP)
-2. **เวลา** — post ต่อใบประมาณ 1 วินาที 60 ใบ ≈ 1 นาที
+2. **เวลา** — post ต่อใบประมาณ 1 วินาที 300 ใบ ≈ 5 นาที
+   ถ้า request ถูกตัดกลางทาง ใบที่ commit แล้วยังอยู่ และ Submit ซ้ำจะได้ `A`
    ตั้ง timeout ฝั่ง client ให้พอ และแสดง busy indicator ระหว่างรอ
 3. **หลังได้ response** — refresh ตาราง คอลัมน์ **Payment Doc** ของใบที่สำเร็จจะมีค่า
    แล้วแสดง popup จาก `Status` กับ `Message` ระดับบนสุด พร้อมรายการ `Results[].Message`

@@ -533,6 +533,23 @@ spec ฟังก์ชันนอล: customer code ขึ้นต้น **`O
 
 ✅ ทดสอบบน tenant ผ่าน (2026-11-30): Reject ใบ `0000001322` (299 item) สำเร็จ
 
+## Phase 8P — Submit รับได้ 300 ใบต่อ request (2026-12-01)
+
+ที่มา: OQ-50 Submit 299 ใบได้ "Submit failed. Please try again."
+- frontend extension ยิง `POST ZARE002_SUBMIT` request เดียวทั้ง 299 ใบ
+- backend ตอบ 400 `Too many payments (299), maximum 60` ไม่มีใบไหนถูก post
+- ผู้ใช้เลือก **ทาง B**: เพิ่มเพดานที่ backend เพราะไม่อยาก customize frontend มาก
+
+| Object | การเปลี่ยน | Status |
+|---|---|---|
+| `ZCL_ZARE002_SUBMIT_HTTP` | `gc_max_payments` 60 → 300 (ข้อความ 400 และหน้า GET usage อ่านค่าจาก constant) | ✅ `5f898b3` |
+
+ความเสี่ยง: post ต่อใบประมาณ 1 วินาที 300 ใบ ≈ 5 นาที และยังไม่รู้เพดานเวลา HTTP ของ Public Cloud
+- ถ้า request ถูกตัดกลางทาง ใบที่ commit แล้วยังอยู่ หน้าจอได้ error แทนผลสรุป
+- Submit ซ้ำปลอดภัย ใบที่ post แล้วได้ `A`
+
+⬜ ทดสอบบน tenant: Submit 299 ใบ วัดเวลา request ในแท็บ Network
+
 ### ⚠️ ก่อน handover (ต้องทำ)
 
 | # | งาน | สถานะ |

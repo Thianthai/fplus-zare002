@@ -219,5 +219,6 @@ SBPA กับ BOT คือทีมเดียวกัน — ทีม SBPA
 | 8N | ZARE002 | ปุ่ม Refresh: `ZR_ZARE002` · `ZC_ZARE002` (BDEF + ddlx) · `ZBP_R_ZARE002` · `ZCL_ZARE002_REFRESH_BG` (ใหม่) · message 009 (`eda9c40`) — เรียก `ZCL_ZARI003_CLEARING_RESULT` ที่มีบน TEST แล้ว ไม่ต้องขน ZARI003 เพิ่ม |
 | 8O | ZARE002 | `ZBP_R_ZARE002` Reject หั่นส่งทีละ 200 · ลบ message 004 (`1ea5a33`) — **ต้องขนพร้อม ZARI003 8O** |
 | 8O | ZARI003 | `ZCL_ZARI003_SFDC_RESULT` แก้ bug ชุดสุดท้ายของใบ > 200 item (`81b259f`) — **ต้องขนพร้อม ZARE002 8O** |
+| 8P | ZARE002 | `ZCL_ZARE002_SUBMIT_HTTP` `gc_max_payments` = 300 (`5f898b3`) |
 
 ลำดับ: **ZBCPARAM → ZBCUTILITY** → ZARI002 → ZARI003 → ZARE002
