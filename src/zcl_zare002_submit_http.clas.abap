@@ -57,7 +57,7 @@ CLASS zcl_zare002_submit_http DEFINITION
 
     CONSTANTS:
       "! จำนวนใบสูงสุดต่อ 1 request — กัน timeout ฝั่ง browser (post ต่อใบ ~1 วินาที)
-      gc_max_payments   TYPE i       VALUE 60,
+      gc_max_payments   TYPE i       VALUE 300,
 
       gc_msgid          TYPE symsgid VALUE 'ZARE002',
 
